@@ -56,7 +56,7 @@
           <label class="text-slate-400 block mb-1">Birth Location</label>
           <input id="city" type="text" value=\"\" placeholder=\"e.g., Mumbai, India\" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-100" />
         </div>
-        <button id="genBtn" onclick="generateChart()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-lg transition mt-1">Compute Kundli & Transits</button>
+        <button id="genBtn" onclick="launchDemoChart()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-lg transition mt-1">Compute Kundli & Transits</button>
       </div>
       <div class="pt-3 border-t border-slate-800/80">
         <div class="flex justify-between items-center mb-2">
@@ -241,347 +241,354 @@
     <div id="welcomeHero" class="flex-1 flex flex-col items-center justify-center p-8 text-center">
       <h2 class="text-lg font-bold text-slate-200">Astrolyze AI Intelligence Suite</h2>
       <p class="text-xs text-slate-400 max-w-md mt-1 mb-4">Compute D1/D9/D10 divisional charts, live Gochar transits, Ashtakavarga matrices, and multi-agent Parashari AI analysis.</p>
-      <button onclick="generateChart()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-xs">Launch Default Chart</button>
+      <button onclick="launchDemoChart()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-xs">Launch Default Chart</button>
     </div>
   </main>
 
   <script>
-    let currentChart = null;
-    let chartLayout = "north";
-    let savBarChart = null, radarChart = null, currentVarsha = null, activeAudio = null;
-    const SIGNS = ["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"];
-    const SIGN_SHORT = ["Ar","Ta","Ge","Cn","Le","Vi","Li","Sc","Sg","Cp","Aq","Pi"];
+let currentChart = null;
+let chartLayout = "north";
+let savBarChart = null, radarChart = null, currentVarsha = null, activeAudio = null;
+const SIGNS = ["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"];
+const SIGN_SHORT = ["Ar","Ta","Ge","Cn","Le","Vi","Li","Sc","Sg","Cp","Aq","Pi"];
 
-    function setTab(name) {
-      ["overview", "planets", "dashas", "ashtakavarga", "muhurta", "varsha"].forEach(t => {
-        document.getElementById("view_" + t)?.classList.toggle("hidden", t !== name);
-        const btn = document.getElementById("tab_" + t);
-        if (btn) btn.className = t === name ? "px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-medium" : "px-3 py-1.5 rounded-lg text-slate-400 hover:text-slate-200";
-      });
+function setTab(name) {
+  ["overview", "planets", "dashas", "ashtakavarga", "muhurta", "varsha"].forEach(t => {
+    const el = document.getElementById("view_" + t);
+    if (el) el.classList.toggle("hidden", t !== name);
+    const btn = document.getElementById("tab_" + t);
+    if (btn) btn.className = t === name ? "px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-medium" : "px-3 py-1.5 rounded-lg text-slate-400 hover:text-slate-200";
+  });
+}
+
+function toggleChartLayout() {
+  const order = ["north", "south", "wheel"];
+  chartLayout = order[(order.indexOf(chartLayout) + 1) % 3];
+  const labels = { north: "Style: North Indian", south: "Style: South Indian", wheel: "Style: 360° Sky-Wheel" };
+  document.getElementById("layoutBtn").textContent = labels[chartLayout];
+  if (currentChart) renderAllCharts();
+}
+
+function drawChartSVG(chart, div) {
+  const ascMap = { D1: chart.Ascendant, D9: chart.D9_Ascendant, D10: chart.D10_Ascendant };
+  const ascSignIdx = SIGNS.indexOf(ascMap[div].sign);
+  const houseField = div === "D1" ? "house" : (div === "D9" ? "d9_house" : "d10_house");
+  const signField = div === "D1" ? "sign" : (div === "D9" ? "d9_sign" : "d10_sign");
+
+  if (chartLayout === "wheel") {
+    let w = '<circle cx="170" cy="170" r="158" fill="#060B19" stroke="#D4AF37" stroke-width="1.5"/><circle cx="170" cy="170" r="122" fill="none" stroke="#1E293B" stroke-width="1"/><circle cx="170" cy="170" r="78" fill="none" stroke="#1E293B" stroke-width="1"/>';
+    for (let i = 0; i < 12; i++) {
+      const ang = (i * 30 - 90) * Math.PI / 180;
+      const mid = ((i * 30 + 15) - 90) * Math.PI / 180;
+      w += '<line x1="' + (170 + 122*Math.cos(ang)) + '" y1="' + (170 + 122*Math.sin(ang)) + '" x2="' + (170 + 158*Math.cos(ang)) + '" y2="' + (170 + 158*Math.sin(ang)) + '" stroke="#D4AF37" stroke-width="0.8"/><text x="' + (170 + 140*Math.cos(mid)) + '" y="' + (170 + 140*Math.sin(mid)) + '" fill="#EAB308" font-size="9" font-weight="bold" text-anchor="middle" dominant-baseline="middle">' + SIGN_SHORT[i] + '</text>';
     }
-
-    function toggleChartLayout() {
-      const order = ["north", "south", "wheel"];
-      chartLayout = order[(order.indexOf(chartLayout) + 1) % 3];
-      const labels = { north: "Style: North Indian", south: "Style: South Indian", wheel: "Style: 360° Sky-Wheel" };
-      document.getElementById("layoutBtn").textContent = labels[chartLayout];
-      if (currentChart) renderAllCharts();
+    for (const p of Object.values(chart.Planets)) {
+      const sIdx = SIGNS.indexOf(p[signField]);
+      const rad = ((sIdx * 30 + p.degree) - 90) * Math.PI / 180;
+      w += '<text x="' + (170 + 98*Math.cos(rad)) + '" y="' + (170 + 98*Math.sin(rad)) + '" fill="#F8FAFC" font-size="8.5" font-weight="bold" text-anchor="middle">' + p.abbr + '</text>';
     }
-
-    function drawChartSVG(chart, div) {
-      const ascMap = { D1: chart.Ascendant, D9: chart.D9_Ascendant, D10: chart.D10_Ascendant };
-      const ascSignIdx = SIGNS.indexOf(ascMap[div].sign);
-      const houseField = div === "D1" ? "house" : (div === "D9" ? "d9_house" : "d10_house");
-      const signField = div === "D1" ? "sign" : (div === "D9" ? "d9_sign" : "d10_sign");
-
-      if (chartLayout === "wheel") {
-        let w = `<circle cx="170" cy="170" r="158" fill="#060B19" stroke="#D4AF37" stroke-width="1.5"/>
-                 <circle cx="170" cy="170" r="122" fill="none" stroke="#1E293B" stroke-width="1"/>
-                 <circle cx="170" cy="170" r="78" fill="none" stroke="#1E293B" stroke-width="1"/>`;
-        for (let i = 0; i < 12; i++) {
-          const ang = (i * 30 - 90) * Math.PI / 180;
-          const mid = ((i * 30 + 15) - 90) * Math.PI / 180;
-          w += `<line x1="${170 + 122*Math.cos(ang)}" y1="${170 + 122*Math.sin(ang)}" x2="${170 + 158*Math.cos(ang)}" y2="${170 + 158*Math.sin(ang)}" stroke="#D4AF37" stroke-width="0.8"/>
-                <text x="${170 + 140*Math.cos(mid)}" y="${170 + 140*Math.sin(mid)}" fill="#EAB308" font-size="9" font-weight="bold" text-anchor="middle" dominant-baseline="middle">${SIGN_SHORT[i]}</text>`;
-        }
-        for (const p of Object.values(chart.Planets)) {
-          const sIdx = SIGNS.indexOf(p[signField]);
-          const rad = ((sIdx * 30 + p.degree) - 90) * Math.PI / 180;
-          w += `<text x="${170 + 98*Math.cos(rad)}" y="${170 + 98*Math.sin(rad)}" fill="#F8FAFC" font-size="8.5" font-weight="bold" text-anchor="middle">${p.abbr}</text>`;
-        }
-        if (div === "D1" && document.getElementById("showTransits")?.checked && chart.Live_Transits?.planets) {
-          for (const tp of Object.values(chart.Live_Transits.planets)) {
-            const sIdx = SIGNS.indexOf(tp.sign);
-            const rad = ((sIdx * 30 + tp.degree) - 90) * Math.PI / 180;
-            w += `<text x="${170 + 60*Math.cos(rad)}" y="${170 + 60*Math.sin(rad)}" fill="#22D3EE" font-size="8" text-anchor="middle">${tp.abbr}</text>`;
-          }
-        }
-        return `<svg viewBox="0 0 340 340" class="w-full max-w-[310px] rounded-xl">${w}<text x="170" y="172" fill="#EAB308" font-size="10" font-weight="bold" text-anchor="middle">${div} 360° Sky</text></svg>`;
-      }
-
-      const byHouse = Array.from({ length: 13 }, () => []);
-      for (const p of Object.values(chart.Planets)) byHouse[p[houseField]].push(p.abbr + (p.retrograde ? "(R)" : ""));
-      const trByHouse = Array.from({ length: 13 }, () => []);
-      if (div === "D1" && document.getElementById("showTransits")?.checked && chart.Live_Transits?.planets) {
-        for (const tp of Object.values(chart.Live_Transits.planets)) {
-          const h = ((SIGNS.indexOf(tp.sign) - ascSignIdx + 12) % 12) + 1;
-          trByHouse[h].push(tp.abbr);
-        }
-      }
-
-      if (chartLayout === "south") {
-        const cellPos = [[1,0],[2,0],[3,0],[3,1],[3,2],[3,3],[2,3],[1,3],[0,3],[0,2],[0,1],[0,0]];
-        let cells = "";
-        for (let s = 0; s < 12; s++) {
-          const [gx, gy] = cellPos[s];
-          const x = gx * 85, y = gy * 85;
-          const h = ((s - ascSignIdx + 12) % 12) + 1;
-          cells += `<rect x="${x}" y="${y}" width="85" height="85" fill="#060B19" stroke="#D4AF37" stroke-width="1"/>
-                    <text x="${x+6}" y="${y+13}" fill="#EAB308" font-size="8.5" font-weight="bold">${SIGN_SHORT[s]} (H${h})</text>
-                    <text x="${x+42}" y="${y+42}" fill="#F8FAFC" font-size="9.5" font-weight="bold" text-anchor="middle">${byHouse[h].join(" ")}</text>
-                    <text x="${x+42}" y="${y+62}" fill="#22D3EE" font-size="8.5" text-anchor="middle">${trByHouse[h].join(" ")}</text>`;
-        }
-        return `<svg viewBox="0 0 340 340" class="w-full max-w-[310px] rounded-xl">${cells}<text x="170" y="170" fill="#EAB308" font-size="11" font-weight="bold" text-anchor="middle">${div} South Indian</text></svg>`;
-      }
-
-      const centers = { 1:[170,78], 2:[85,38], 3:[38,85], 4:[85,170], 5:[38,255], 6:[85,302], 7:[170,262], 8:[255,302], 9:[302,255], 10:[255,170], 11:[302,85], 12:[255,38] };
-      let labels = "";
-      for (let h = 1; h <= 12; h++) {
-        const [cx, cy] = centers[h];
-        const sNum = ((ascSignIdx + h - 1) % 12) + 1;
-        labels += `<text x="${cx}" y="${cy-14}" fill="#EAB308" font-size="9.5" font-weight="bold" text-anchor="middle" style="cursor:pointer" onclick="inspectHouse(${h}, '${div}')">${sNum}</text>
-                   <text x="${cx}" y="${cy+2}" fill="#F8FAFC" font-size="10" font-weight="bold" text-anchor="middle">${byHouse[h].join(" ")}</text>
-                   <text x="${cx}" y="${cy+17}" fill="#22D3EE" font-size="8.5" text-anchor="middle">${trByHouse[h].join(" ")}</text>`;
-      }
-      return `<svg viewBox="0 0 340 340" class="w-full max-w-[310px] rounded-xl bg-[#060B19]">
-        <rect x="2" y="2" width="336" height="336" fill="#060B19" stroke="#D4AF37" stroke-width="1.5"/>
-        <line x1="2" y1="2" x2="338" y2="338" stroke="#D4AF37" stroke-width="1"/>
-        <line x1="338" y1="2" x2="2" y2="338" stroke="#D4AF37" stroke-width="1"/>
-        <polygon points="170,2 338,170 170,338 2,170" fill="none" stroke="#D4AF37" stroke-width="1.2"/>
-        ${labels}
-      </svg>`;
-    }
-
-    function renderAllCharts() {
-      if (!currentChart) return;
-      document.getElementById("titleD1").textContent = `D1 Rashi • ${currentChart.Ascendant.sign} Lagna`;
-      document.getElementById("titleD9").textContent = `D9 Navamsa • ${currentChart.D9_Ascendant.sign} Lagna`;
-      document.getElementById("titleD10").textContent = `D10 Dasamsa • ${currentChart.D10_Ascendant.sign} Lagna`;
-      document.getElementById("svgD1").innerHTML = drawChartSVG(currentChart, "D1");
-      document.getElementById("svgD9").innerHTML = drawChartSVG(currentChart, "D9");
-      document.getElementById("svgD10").innerHTML = drawChartSVG(currentChart, "D10");
-    }
-
-    function inspectHouse(h, div) {
-      if (!currentChart) return;
-      quickAsk(`Deep-dive into House ${h} of my ${div} chart: examine its sign, house lord placement, planets in H${h}, aspects, SAV bindus, and active Dasha triggers.`);
-    }
-
-    async function generateChart() {
-      const btn = document.getElementById("genBtn");
-      btn.disabled = true; btn.textContent = "Computing...";
-      const payload = { name: document.getElementById("name").value.trim() || "User", birth_date: document.getElementById("dob").value, birth_time: document.getElementById("tob").value, city: document.getElementById("city").value.trim() };
-      try {
-        const res = await fetch("/chart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-        const chart = await res.json();
-        if (!res.ok) throw new Error(chart.detail || "Chart error");
-        currentChart = chart;
-        btn.disabled = false; btn.textContent = "Compute Kundli & Transits";
-        saveProfile(payload);
-        document.getElementById("welcomeHero").classList.add("hidden");
-        document.getElementById("dashboardBody").classList.remove("hidden");
-        ["taraBadge", "dashaBadge", "cardBtn", "printBtn", "exportBtn"].forEach(id => document.getElementById(id)?.classList.remove("hidden"));
-        document.getElementById("headerMeta").textContent = `● ${chart.Name || payload.name} • ${(chart.Birth_Details||chart.Birth||payload).date || payload.birth_date} (${(chart.Birth_Details||chart.Birth||payload).time || payload.birth_time}) • ${(chart.Birth_Details||chart.Birth||payload).city || payload.city}`;
-        document.getElementById("kpiLagna").textContent = `${chart.Ascendant.sign} / ${chart.D9_Ascendant.sign} / ${chart.D10_Ascendant.sign}`;
-        const av = chart.Avakahada;
-        document.getElementById("kpiNakshatra").textContent = av ? `${av.Janma_Rashi.split(" ")[0]} • ${av.Nakshatra} (P${av.Nakshatra_Pada})` : chart.Moon_Nakshatra;
-        document.getElementById("kpiSadeSati").textContent = chart.Sade_Sati?.status || "Clear";
-        document.getElementById("kpiDouble").textContent = (chart.Double_Transit_Houses || []).map(h => "H" + h).join(", ") || "None";
-        if (chart.Daily_Tarabala) const dt = chart.Daily_Tarabala; document.getElementById("taraBadge").textContent = `Today: ${dt.tara || dt.tara_name || dt.label || "Tarabala"} (${dt.score ?? dt.rating ?? "-"}/100)`;
-        const curMd = (chart.Vimshottari_Mahadasha || []).find(m => m.is_current);
-        if (curMd) document.getElementById("dashaBadge").textContent = `Active: ${curMd.lord} MD (till ${curMd.end})`;
-        renderAllCharts();
-        populateTables(chart);
-        quickAsk(`Give a comprehensive Parashari Vedic reading for ${chart.Name} (${chart.Ascendant.sign} Lagna, ${chart.Moon_Nakshatra} Moon): 1) Core personality & D1/D9 strength, 2) Career & D10 Dasamsa trajectory, 3) Active Mahadasha-Antardasha & live Gochar transit impact.`);
-      } catch (err) {
-        btn.disabled = false; btn.textContent = "Compute Kundli & Transits";
-        alert("Error: " + err.message);
+    if (div === "D1" && document.getElementById("showTransits")?.checked && chart.Live_Transits?.planets) {
+      for (const tp of Object.values(chart.Live_Transits.planets)) {
+        const sIdx = SIGNS.indexOf(tp.sign);
+        const rad = ((sIdx * 30 + tp.degree) - 90) * Math.PI / 180;
+        w += '<text x="' + (170 + 60*Math.cos(rad)) + '" y="' + (170 + 60*Math.sin(rad)) + '" fill="#22D3EE" font-size="8" text-anchor="middle">' + tp.abbr + '</text>';
       }
     }
+    return '<svg viewBox="0 0 340 340" class="w-full max-w-[310px] rounded-xl">' + w + '<text x="170" y="172" fill="#EAB308" font-size="10" font-weight="bold" text-anchor="middle">' + div + ' 360° Sky</text></svg>';
+  }
 
-    function populateTables(chart) {
-      document.getElementById("planetTable").innerHTML = Object.entries(chart.Planets).map(([k, v]) => `<tr><td class="py-2 font-bold text-amber-300">${k}</td><td>${v.sign} (${v.degree}°)</td><td>H${v.house}</td><td>${v.nakshatra} (P${v.pada})</td><td>${v.d9_sign} (H${v.d9_house})</td><td>${v.d10_sign} (H${v.d10_house})</td><td>${v.dignity} (${v.strength_score})</td></tr>`).join("");
-      document.getElementById("doshaCards").innerHTML = (chart.Dosha_Audit || []).map(d => {
-        const ok = d.status.includes("Clear") || d.status.includes("Cancelled");
-        const cls = ok ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" : "bg-amber-500/15 text-amber-300 border-amber-500/30";
-        return `<div class="bg-slate-950 border border-slate-800 rounded-lg p-3.5"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-bold text-slate-100">${d.title}</span><span class="text-[10px] px-2 py-0.5 rounded border ${cls}">${d.status}</span></div><p class="text-slate-400">${d.detail}</p></div>`;
-      }).join("");
-      document.getElementById("dashaList").innerHTML = (chart.Vimshottari_Mahadasha || []).map(m => `<div class="flex justify-between px-3 py-2 rounded-lg ${m.is_current ? 'bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold' : 'bg-slate-950 text-slate-300'}"><span>${m.lord} Mahadasha</span><span>${m.start} → ${m.end}</span></div>`).join("");
-      document.getElementById("yogaList").innerHTML = (chart.Yogas || []).map(y => `<div class="bg-slate-950 border border-slate-800 rounded-lg p-3"><div class="font-bold text-emerald-300">${y.name} <span class="text-[10px] text-slate-400">(${y.type})</span></div><p class="text-slate-400 mt-1">${y.effect}</p></div>`).join("") || "<p class='text-slate-400'>Standard planetary combinations.</p>";
-      if (chart.Ashtakavarga) {
-        const houses = chart.Ashtakavarga.SAV_Houses;
-        document.getElementById("savGrid").innerHTML = houses.map(h => `<div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-center"><div class="text-slate-400">H${h.house} (${h.sign.slice(0,3)})</div><div class="text-sm font-bold ${h.bindus >= 30 ? 'text-emerald-400' : 'text-amber-300'}">${h.bindus}</div></div>`).join("");
-        if (savBarChart) savBarChart.destroy();
-        savBarChart = new Chart(document.getElementById("savBarCanvas"), { type: "bar", data: { labels: houses.map(h => "H" + h.house), datasets: [{ data: houses.map(h => h.bindus), backgroundColor: houses.map(h => h.bindus >= 30 ? "#34D399" : (h.bindus >= 25 ? "#EAB308" : "#FB7185")), borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, title: { display: true, text: "Sarvashtakavarga (SAV) Bindus", color: "#CBD5E1" } }, scales: { y: { min: 15, max: 45, grid: { color: "#1E293B" } }, x: { grid: { display: false } } } } });
-        const pNames = ["Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn"];
-        if (radarChart) radarChart.destroy();
-        radarChart = new Chart(document.getElementById("shadbalaRadarCanvas"), { type: "radar", data: { labels: pNames, datasets: [{ data: pNames.map(p => chart.Planets[p].strength_score || 50), borderColor: "#22D3EE", backgroundColor: "rgba(34,211,238,0.18)", pointBackgroundColor: "#EAB308" }] }, options: { responsive: true, maintainAspectRatio: false, scales: { r: { min: 0, max: 100, ticks: { display: false }, grid: { color: "#1E293B" }, pointLabels: { color: "#CBD5E1" } } }, plugins: { legend: { display: false }, title: { display: true, text: "7-Planet Shadbala Radar", color: "#CBD5E1" } } } });
-      }
-      if (chart.Avakahada) {
-        const av = chart.Avakahada;
-        document.getElementById("naamAksharBadge").textContent = `Naam Akshar: "${av.Naam_Akshar}" (${av.All_4_Syllables})`;
-        const items = [["Janma Rashi", av.Janma_Rashi], ["Rashi Swami", av.Rashi_Lord], ["Surya Rashi", av.Surya_Rashi_Vedic], ["Nakshatra & Pada", `${av.Nakshatra} • P${av.Nakshatra_Pada}`], ["Nakshatra Lord", av.Nakshatra_Lord], ["Paya (Metal)", av.Paya], ["Gana", av.Gana], ["Yoni", av.Yoni], ["Nadi", av.Nadi], ["Varna", av.Varna], ["Vashya", av.Vashya], ["Tattva", av.Tattva]];
-        document.getElementById("avakahadaGrid").innerHTML = items.map(([k, v]) => `<div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-500 block text-[10px]">${k}</span><span class="text-slate-200 font-semibold">${v}</span></div>`).join("");
-      }
-      document.getElementById("muhurta14Table").innerHTML = (chart.Muhurta_14D || []).map(d => {
-        const cls = d.overall >= 80 ? "text-emerald-400 font-bold" : (d.overall >= 60 ? "text-amber-300" : "text-rose-400");
-        return `<tr><td class="py-2 font-mono">${d.date}</td><td>${d.weekday}</td><td>${d.moon_sign} • ${d.nakshatra}</td><td class="text-cyan-300">${d.tara}</td><td class="${cls}">${d.overall}/100</td><td>${d.career}/100</td><td>${d.finance}/100</td></tr>`;
-      }).join("");
+  const byHouse = Array.from({ length: 13 }, () => []);
+  for (const p of Object.values(chart.Planets)) byHouse[p[houseField]].push(p.abbr + (p.retrograde ? "(R)" : ""));
+  const trByHouse = Array.from({ length: 13 }, () => []);
+  if (div === "D1" && document.getElementById("showTransits")?.checked && chart.Live_Transits?.planets) {
+    for (const tp of Object.values(chart.Live_Transits.planets)) {
+      const h = ((SIGNS.indexOf(tp.sign) - ascSignIdx + 12) % 12) + 1;
+      trByHouse[h].push(tp.abbr);
     }
+  }
 
-    async function loadVarshaTab() {
-      setTab("varsha");
-      if (!currentChart) return;
-      const yr = parseInt(document.getElementById("varshaYear").value);
-      const res = await fetch("/varshaphala", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ birth_date: document.getElementById("dob").value, birth_time: document.getElementById("tob").value, birth_city: document.getElementById("city").value, target_year: yr, chart: currentChart }) });
-      const v = await res.json();
-      if (!res.ok) return;
-      currentVarsha = v;
-      document.getElementById("varshaCards").innerHTML = `<div class="bg-slate-950 border border-amber-500/30 rounded-lg p-3"><p class="text-slate-400">Varsha Lagna (${v.target_year})</p><p class="font-bold text-amber-400 mt-1">${v.Varsha_Lagna} (${v.Varsha_Lagna_Lord})</p></div><div class="bg-slate-950 border border-cyan-500/30 rounded-lg p-3"><p class="text-slate-400">Muntha</p><p class="font-bold text-cyan-300 mt-1">${v.Muntha_Sign} (H${v.Muntha_House})</p></div><div class="bg-slate-950 border border-slate-800 rounded-lg p-3"><p class="text-slate-400">Karma Saham</p><p class="font-bold text-emerald-400 mt-1">${v.Karma_Saham}</p></div><div class="bg-slate-950 border border-slate-800 rounded-lg p-3"><p class="text-slate-400">Punya Saham</p><p class="font-bold text-purple-300 mt-1">${v.Punya_Saham}</p></div>`;
-      document.getElementById("varshaPlanets").innerHTML = Object.entries(v.Planets).map(([p, i]) => `<div class="bg-slate-950 border border-slate-800 rounded px-3 py-2 flex justify-between"><span>${p}</span><span class="text-amber-300">${i.sign.slice(0,3)} ${i.degree}° (H${i.house})</span></div>`).join("");
+  if (chartLayout === "south") {
+    const cellPos = [[1,0],[2,0],[3,0],[3,1],[3,2],[3,3],[2,3],[1,3],[0,3],[0,2],[0,1],[0,0]];
+    let cells = "";
+    for (let s = 0; s < 12; s++) {
+      const gx = cellPos[s][0], gy = cellPos[s][1];
+      const x = gx * 85, y = gy * 85;
+      const h = ((s - ascSignIdx + 12) % 12) + 1;
+      cells += '<rect x="' + x + '" y="' + y + '" width="85" height="85" fill="#060B19" stroke="#D4AF37" stroke-width="1"/><text x="' + (x+6) + '" y="' + (y+13) + '" fill="#EAB308" font-size="8.5" font-weight="bold">' + SIGN_SHORT[s] + ' (H' + h + ')</text><text x="' + (x+42) + '" y="' + (y+42) + '" fill="#F8FAFC" font-size="9.5" font-weight="bold" text-anchor="middle">' + byHouse[h].join(" ") + '</text><text x="' + (x+42) + '" y="' + (y+62) + '" fill="#22D3EE" font-size="8.5" text-anchor="middle">' + trByHouse[h].join(" ") + '</text>';
     }
+    return '<svg viewBox="0 0 340 340" class="w-full max-w-[310px] rounded-xl">' + cells + '<text x="170" y="170" fill="#EAB308" font-size="11" font-weight="bold" text-anchor="middle">' + div + ' South Indian</text></svg>';
+  }
 
-    function askVarshaAI() {
-      if (!currentVarsha) return;
-      setTab("overview");
-      quickAsk(`Analyze my ${currentVarsha.target_year} Tajika Solar Return: Varsha Lagna ${currentVarsha.Varsha_Lagna}, Muntha in House ${currentVarsha.Muntha_House} (${currentVarsha.Muntha_Sign}), Karma Saham ${currentVarsha.Karma_Saham}.`);
+  const centers = { 1:[170,78], 2:[85,38], 3:[38,85], 4:[85,170], 5:[38,255], 6:[85,302], 7:[170,262], 8:[255,302], 9:[302,255], 10:[255,170], 11:[302,85], 12:[255,38] };
+  let labels = "";
+  for (let h = 1; h <= 12; h++) {
+    const cx = centers[h][0], cy = centers[h][1];
+    const sNum = ((ascSignIdx + h - 1) % 12) + 1;
+    labels += '<text x="' + cx + '" y="' + (cy-14) + '" fill="#EAB308" font-size="9.5" font-weight="bold" text-anchor="middle" style="cursor:pointer" onclick="inspectHouse(' + h + ', \'' + div + '\')">' + sNum + '</text><text x="' + cx + '" y="' + (cy+2) + '" fill="#F8FAFC" font-size="10" font-weight="bold" text-anchor="middle">' + byHouse[h].join(" ") + '</text><text x="' + cx + '" y="' + (cy+17) + '" fill="#22D3EE" font-size="8.5" text-anchor="middle">' + trByHouse[h].join(" ") + '</text>';
+  }
+  return '<svg viewBox="0 0 340 340" class="w-full max-w-[310px] rounded-xl bg-[#060B19]"><rect x="2" y="2" width="336" height="336" fill="#060B19" stroke="#D4AF37" stroke-width="1.5"/><line x1="2" y1="2" x2="338" y2="338" stroke="#D4AF37" stroke-width="1"/><line x1="338" y1="2" x2="2" y2="338" stroke="#D4AF37" stroke-width="1"/><polygon points="170,2 338,170 170,338 2,170" fill="none" stroke="#D4AF37" stroke-width="1.2"/>' + labels + '</svg>';
+}
+
+function renderAllCharts() {
+  if (!currentChart) return;
+  document.getElementById("titleD1").textContent = "D1 Rashi • " + currentChart.Ascendant.sign + " Lagna";
+  document.getElementById("titleD9").textContent = "D9 Navamsa • " + currentChart.D9_Ascendant.sign + " Lagna";
+  document.getElementById("titleD10").textContent = "D10 Dasamsa • " + currentChart.D10_Ascendant.sign + " Lagna";
+  document.getElementById("svgD1").innerHTML = drawChartSVG(currentChart, "D1");
+  document.getElementById("svgD9").innerHTML = drawChartSVG(currentChart, "D9");
+  document.getElementById("svgD10").innerHTML = drawChartSVG(currentChart, "D10");
+}
+
+function inspectHouse(h, div) {
+  if (!currentChart) return;
+  quickAsk("Deep-dive into House " + h + " of my " + div + " chart: examine its sign, house lord placement, planets in H" + h + ", aspects, SAV bindus, and active Dasha triggers.");
+}
+
+function launchDemoChart() {
+  document.getElementById("name").value = "Demo Profile";
+  document.getElementById("dob").value = "1995-05-15";
+  document.getElementById("tob").value = "09:30";
+  document.getElementById("city").value = "Mumbai, India";
+  generateChart();
+}
+
+async function generateChart() {
+  const dob = document.getElementById("dob").value;
+  const tob = document.getElementById("tob").value;
+  const city = document.getElementById("city").value.trim();
+  if (!dob || !tob || !city) {
+    alert("Please enter Birth Date, Time, and Birth Location.");
+    return;
+  }
+  const btn = document.getElementById("genBtn");
+  btn.disabled = true; btn.textContent = "Computing...";
+  const payload = { name: document.getElementById("name").value.trim() || "User", birth_date: dob, birth_time: tob, city: city };
+  try {
+    const res = await fetch("/chart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const chart = await res.json();
+    if (!res.ok) throw new Error(chart.detail || "Chart error");
+    currentChart = chart;
+    btn.disabled = false; btn.textContent = "Compute Kundli & Transits";
+    saveProfile(payload);
+    document.getElementById("welcomeHero").classList.add("hidden");
+    document.getElementById("dashboardBody").classList.remove("hidden");
+    ["taraBadge", "dashaBadge", "cardBtn", "printBtn", "exportBtn"].forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove("hidden"); });
+    const bd = chart.Birth_Details || chart.Birth || payload;
+    document.getElementById("headerMeta").textContent = "● " + (chart.Name || payload.name) + " • " + (bd.date || payload.birth_date) + " (" + (bd.time || payload.birth_time) + ") • " + (bd.city || payload.city);
+    document.getElementById("kpiLagna").textContent = chart.Ascendant.sign + " / " + chart.D9_Ascendant.sign + " / " + chart.D10_Ascendant.sign;
+    const av = chart.Avakahada;
+    document.getElementById("kpiNakshatra").textContent = av ? (av.Janma_Rashi.split(" ")[0] + " • " + av.Nakshatra + " (P" + av.Nakshatra_Pada + ")") : chart.Moon_Nakshatra;
+    document.getElementById("kpiSadeSati").textContent = chart.Sade_Sati ? chart.Sade_Sati.status : "Clear";
+    document.getElementById("kpiDouble").textContent = (chart.Double_Transit_Houses || []).map(h => "H" + h).join(", ") || "None";
+    if (chart.Daily_Tarabala) {
+      const dt = chart.Daily_Tarabala;
+      document.getElementById("taraBadge").textContent = "Today: " + (dt.tara || dt.tara_name || dt.label || "Tarabala") + " (" + (dt.score ?? dt.rating ?? "-") + "/100)";
     }
+    const curMd = (chart.Vimshottari_Mahadasha || []).find(m => m.is_current);
+    if (curMd) document.getElementById("dashaBadge").textContent = "Active: " + curMd.lord + " MD (till " + curMd.end + ")";
+    renderAllCharts();
+    populateTables(chart);
+    quickAsk("Give a comprehensive Parashari Vedic reading for " + (chart.Name || payload.name) + " (" + chart.Ascendant.sign + " Lagna, " + chart.Moon_Nakshatra + " Moon): 1) Core personality & D1/D9 strength, 2) Career & D10 Dasamsa trajectory, 3) Active Mahadasha-Antardasha & live Gochar transit impact.");
+  } catch (err) {
+    btn.disabled = false; btn.textContent = "Compute Kundli & Transits";
+    alert("Error: " + err.message);
+  }
+}
 
-    async function streamEndpoint(endpoint, bodyObj, label) {
-      if (!currentChart) return;
-      const askBtn = document.getElementById("askBtn");
-      askBtn.disabled = true; askBtn.textContent = "Analyzing...";
-      const thread = document.getElementById("chatThread");
-      const qDiv = document.createElement("div");
-      qDiv.className = "bg-slate-900/90 border border-slate-800 rounded-lg px-4 py-2 text-xs text-amber-300";
-      qDiv.textContent = "Query: " + label;
-      thread.appendChild(qDiv);
+function populateTables(chart) {
+  document.getElementById("planetTable").innerHTML = Object.entries(chart.Planets).map(([k, v]) => '<tr><td class="py-2 font-bold text-amber-300">' + k + '</td><td>' + v.sign + ' (' + v.degree + '°)</td><td>H' + v.house + '</td><td>' + v.nakshatra + ' (P' + v.pada + ')</td><td>' + v.d9_sign + ' (H' + v.d9_house + ')</td><td>' + v.d10_sign + ' (H' + v.d10_house + ')</td><td>' + v.dignity + ' (' + v.strength_score + ')</td></tr>').join("");
+  document.getElementById("doshaCards").innerHTML = (chart.Dosha_Audit || []).map(d => {
+    const ok = d.status.includes("Clear") || d.status.includes("Cancelled");
+    const cls = ok ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" : "bg-amber-500/15 text-amber-300 border-amber-500/30";
+    return '<div class="bg-slate-950 border border-slate-800 rounded-lg p-3.5"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-bold text-slate-100">' + d.title + '</span><span class="text-[10px] px-2 py-0.5 rounded border ' + cls + '">' + d.status + '</span></div><p class="text-slate-400">' + d.detail + '</p></div>';
+  }).join("");
+  document.getElementById("dashaList").innerHTML = (chart.Vimshottari_Mahadasha || []).map(m => '<div class="flex justify-between px-3 py-2 rounded-lg ' + (m.is_current ? "bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold" : "bg-slate-950 text-slate-300") + '"><span>' + m.lord + ' Mahadasha</span><span>' + m.start + ' → ' + m.end + '</span></div>').join("");
+  document.getElementById("yogaList").innerHTML = (chart.Yogas || []).map(y => '<div class="bg-slate-950 border border-slate-800 rounded-lg p-3"><div class="font-bold text-emerald-300">' + y.name + ' <span class="text-[10px] text-slate-400">(' + y.type + ')</span></div><p class="text-slate-400 mt-1">' + y.effect + '</p></div>').join("") || '<p class="text-slate-400">Standard planetary combinations.</p>';
+  if (chart.Ashtakavarga) {
+    const houses = chart.Ashtakavarga.SAV_Houses;
+    document.getElementById("savGrid").innerHTML = houses.map(h => '<div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-center"><div class="text-slate-400">H' + h.house + ' (' + h.sign.slice(0,3) + ')</div><div class="text-sm font-bold ' + (h.bindus >= 30 ? "text-emerald-400" : "text-amber-300") + '">' + h.bindus + '</div></div>').join("");
+    if (savBarChart) savBarChart.destroy();
+    savBarChart = new Chart(document.getElementById("savBarCanvas"), { type: "bar", data: { labels: houses.map(h => "H" + h.house), datasets: [{ data: houses.map(h => h.bindus), backgroundColor: houses.map(h => h.bindus >= 30 ? "#34D399" : (h.bindus >= 25 ? "#EAB308" : "#FB7185")), borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, title: { display: true, text: "Sarvashtakavarga (SAV) Bindus", color: "#CBD5E1" } }, scales: { y: { min: 15, max: 45, grid: { color: "#1E293B" } }, x: { grid: { display: false } } } } });
+    const pNames = ["Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn"];
+    if (radarChart) radarChart.destroy();
+    radarChart = new Chart(document.getElementById("shadbalaRadarCanvas"), { type: "radar", data: { labels: pNames, datasets: [{ data: pNames.map(p => chart.Planets[p].strength_score || 50), borderColor: "#22D3EE", backgroundColor: "rgba(34,211,238,0.18)", pointBackgroundColor: "#EAB308" }] }, options: { responsive: true, maintainAspectRatio: false, scales: { r: { min: 0, max: 100, ticks: { display: false }, grid: { color: "#1E293B" }, pointLabels: { color: "#CBD5E1" } } }, plugins: { legend: { display: false }, title: { display: true, text: "7-Planet Shadbala Radar", color: "#CBD5E1" } } } });
+  }
+  if (chart.Avakahada) {
+    const av = chart.Avakahada;
+    document.getElementById("naamAksharBadge").textContent = 'Naam Akshar: "' + av.Naam_Akshar + '" (' + av.All_4_Syllables + ')';
+    const items = [["Janma Rashi", av.Janma_Rashi], ["Rashi Swami", av.Rashi_Lord], ["Surya Rashi", av.Surya_Rashi_Vedic], ["Nakshatra & Pada", av.Nakshatra + " • P" + av.Nakshatra_Pada], ["Nakshatra Lord", av.Nakshatra_Lord], ["Paya (Metal)", av.Paya], ["Gana", av.Gana], ["Yoni", av.Yoni], ["Nadi", av.Nadi], ["Varna", av.Varna], ["Vashya", av.Vashya], ["Tattva", av.Tattva]];
+    document.getElementById("avakahadaGrid").innerHTML = items.map(([k, v]) => '<div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5"><span class="text-slate-500 block text-[10px]">' + k + '</span><span class="text-slate-200 font-semibold">' + v + '</span></div>').join("");
+  }
+  document.getElementById("muhurta14Table").innerHTML = (chart.Muhurta_14D || []).map(d => {
+    const cls = d.overall >= 80 ? "text-emerald-400 font-bold" : (d.overall >= 60 ? "text-amber-300" : "text-rose-400");
+    return '<tr><td class="py-2 font-mono">' + d.date + '</td><td>' + d.weekday + '</td><td>' + d.moon_sign + ' • ' + d.nakshatra + '</td><td class="text-cyan-300">' + d.tara + '</td><td class="' + cls + '">' + d.overall + '/100</td><td>' + d.career + '/100</td><td>' + d.finance + '/100</td></tr>';
+  }).join("");
+}
 
-      const ansDiv = document.createElement("div");
-      ansDiv.className = "prose prose-invert prose-sm max-w-none leading-relaxed bg-slate-950/70 border border-slate-800/80 rounded-xl p-4";
-      ansDiv.innerHTML = "<span class=\"text-slate-400\">Astrolyze AI is synthesizing chart & transits...</span>";
-      thread.appendChild(ansDiv);
+async function loadVarshaTab() {
+  setTab("varsha");
+  if (!currentChart) return;
+  const yr = parseInt(document.getElementById("varshaYear").value);
+  const res = await fetch("/varshaphala", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ birth_date: document.getElementById("dob").value, birth_time: document.getElementById("tob").value, birth_city: document.getElementById("city").value, target_year: yr, chart: currentChart }) });
+  const v = await res.json();
+  if (!res.ok) return;
+  currentVarsha = v;
+  document.getElementById("varshaCards").innerHTML = '<div class="bg-slate-950 border border-amber-500/30 rounded-lg p-3"><p class="text-slate-400">Varsha Lagna (' + v.target_year + ')</p><p class="font-bold text-amber-400 mt-1">' + v.Varsha_Lagna + ' (' + v.Varsha_Lagna_Lord + ')</p></div><div class="bg-slate-950 border border-cyan-500/30 rounded-lg p-3"><p class="text-slate-400">Muntha</p><p class="font-bold text-cyan-300 mt-1">' + v.Muntha_Sign + ' (H' + v.Muntha_House + ')</p></div><div class="bg-slate-950 border border-slate-800 rounded-lg p-3"><p class="text-slate-400">Karma Saham</p><p class="font-bold text-emerald-400 mt-1">' + v.Karma_Saham + '</p></div><div class="bg-slate-950 border border-slate-800 rounded-lg p-3"><p class="text-slate-400">Punya Saham</p><p class="font-bold text-purple-300 mt-1">' + v.Punya_Saham + '</p></div>';
+  document.getElementById("varshaPlanets").innerHTML = Object.entries(v.Planets).map(([p, i]) => '<div class="bg-slate-950 border border-slate-800 rounded px-3 py-2 flex justify-between"><span>' + p + '</span><span class="text-amber-300">' + i.sign.slice(0,3) + ' ' + i.degree + '° (H' + i.house + ')</span></div>').join("");
+}
 
-      const rBox = document.getElementById("reasoningText");
-      rBox.textContent = "";
-      let fullMd = "";
-      let buffer = "";
+function askVarshaAI() {
+  if (!currentVarsha) return;
+  setTab("overview");
+  quickAsk("Analyze my " + currentVarsha.target_year + " Tajika Solar Return: Varsha Lagna " + currentVarsha.Varsha_Lagna + ", Muntha in House " + currentVarsha.Muntha_House + " (" + currentVarsha.Muntha_Sign + "), Karma Saham " + currentVarsha.Karma_Saham + ".");
+}
 
-      try {
-        const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj) });
-        if (!res.ok) {
-          const errTxt = await res.text();
-          throw new Error("HTTP " + res.status + ": " + errTxt);
+async function streamEndpoint(endpoint, bodyObj, label) {
+  if (!currentChart) return;
+  const askBtn = document.getElementById("askBtn");
+  askBtn.disabled = true; askBtn.textContent = "Analyzing...";
+  const thread = document.getElementById("chatThread");
+  const qDiv = document.createElement("div");
+  qDiv.className = "bg-slate-900/90 border border-slate-800 rounded-lg px-4 py-2 text-xs text-amber-300";
+  qDiv.textContent = "Query: " + label;
+  thread.appendChild(qDiv);
+
+  const ansDiv = document.createElement("div");
+  ansDiv.className = "prose prose-invert prose-sm max-w-none leading-relaxed bg-slate-950/70 border border-slate-800/80 rounded-xl p-4";
+  ansDiv.innerHTML = '<span class="text-slate-400">Astrolyze AI is synthesizing chart & transits...</span>';
+  thread.appendChild(ansDiv);
+
+  const rBox = document.getElementById("reasoningText");
+  rBox.textContent = "";
+  let fullMd = "";
+  let buffer = "";
+
+  try {
+    const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj) });
+    if (!res.ok) {
+      const errTxt = await res.text();
+      throw new Error("HTTP " + res.status + ": " + errTxt);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const raw = trimmed.slice(5).trim();
+        if (!raw || raw === "[DONE]") continue;
+        try {
+          const obj = JSON.parse(raw);
+          if (obj.error) throw new Error(obj.error);
+          const delta = (obj.choices && obj.choices[0] && obj.choices[0].delta) ? obj.choices[0].delta : obj;
+          const rChunk = delta.reasoning_content || delta.reasoning;
+          const cChunk = delta.content;
+          if (rChunk) { rBox.textContent += rChunk; rBox.scrollTop = rBox.scrollHeight; }
+          if (cChunk) { fullMd += cChunk; ansDiv.innerHTML = marked.parse(fullMd); thread.scrollTop = thread.scrollHeight; }
+        } catch (parseErr) {
+          if (parseErr.message && !parseErr.message.includes("JSON")) throw parseErr;
         }
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder("utf-8");
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith("data:")) continue;
-            const raw = trimmed.slice(5).trim();
-            if (!raw || raw === "[DONE]") continue;
-            try {
-              const obj = JSON.parse(raw);
-              if (obj.error) throw new Error(obj.error);
-              const delta = (obj.choices && obj.choices[0] && obj.choices[0].delta) ? obj.choices[0].delta : obj;
-              const rChunk = delta.reasoning_content || delta.reasoning;
-              const cChunk = delta.content;
-              if (rChunk) { rBox.textContent += rChunk; rBox.scrollTop = rBox.scrollHeight; }
-              if (cChunk) { fullMd += cChunk; ansDiv.innerHTML = marked.parse(fullMd); thread.scrollTop = thread.scrollHeight; }
-            } catch (parseErr) {
-              if (parseErr.message && !parseErr.message.includes("JSON")) throw parseErr;
-            }
-          }
-        }
-        if (!fullMd) {
-          ansDiv.innerHTML = "<span class=\"text-amber-300\">No text returned from model. Expand Reasoning Trace above or check terminal logs.</span>";
-        }
-      } catch (e) {
-        ansDiv.innerHTML = "<span class=\"text-rose-400\">Stream error: " + e.message + "</span>";
       }
-      askBtn.disabled = false; askBtn.textContent = "Ask";
     }
+    if (!fullMd) {
+      ansDiv.innerHTML = '<span class="text-amber-300">No text returned from model. Expand Reasoning Trace above or check logs.</span>';
+    }
+  } catch (e) {
+    ansDiv.innerHTML = '<span class="text-rose-400">Stream error: ' + e.message + '</span>';
+  }
+  askBtn.disabled = false; askBtn.textContent = "Ask";
+}
 
-    function quickAsk(q) { setTab("overview"); streamEndpoint("/analyze", { chart: currentChart, question: q }, q); }
-    function askCustom() { const inp = document.getElementById("question"); const q = inp.value.trim(); if (!q) return; inp.value = ""; streamEndpoint("/analyze", { chart: currentChart, question: q }, q); }
-    function runCouncilDebate() { const q = document.getElementById("question").value.trim() || "Synthesize my career, financial trajectory, and key 2027-2029 timing windows."; streamEndpoint("/council", { chart: currentChart, question: q }, "3-Agent Jyotish Council: " + q); }
+function quickAsk(q) { setTab("overview"); streamEndpoint("/analyze", { chart: currentChart, question: q }, q); }
+function askCustom() { const inp = document.getElementById("question"); const q = inp.value.trim(); if (!q) return; inp.value = ""; streamEndpoint("/analyze", { chart: currentChart, question: q }, q); }
+function runCouncilDebate() { const q = document.getElementById("question").value.trim() || "Synthesize my career, financial trajectory, and key 2027-2029 timing windows."; streamEndpoint("/council", { chart: currentChart, question: q }, "3-Agent Jyotish Council: " + q); }
 
-    async function toggleVoiceBriefing() {
-      const btn = document.getElementById("voiceBtn");
-      if (activeAudio && !activeAudio.paused) { activeAudio.pause(); activeAudio = null; btn.textContent = "🔊 Listen"; return; }
-      const bubbles = document.querySelectorAll("#chatThread .prose");
-      if (!bubbles.length) return;
-      const clone = bubbles[bubbles.length - 1].cloneNode(true);
-      clone.querySelectorAll("table, pre, code").forEach(el => el.remove());
-      const text = clone.innerText.replace(/\s+/g, " ").trim();
-      if (!text) return;
-      btn.textContent = "⏳ Loading...";
-      try {
-        const voice = document.getElementById("voiceModel").value;
-        const res = await fetch("/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice }) });
-        const url = URL.createObjectURL(await res.blob());
-        activeAudio = new Audio(url);
-        activeAudio.onended = () => { btn.textContent = "🔊 Listen"; URL.revokeObjectURL(url); activeAudio = null; };
-        btn.textContent = "⏹ Stop";
-        await activeAudio.play();
-      } catch { btn.textContent = "🔊 Listen"; }
-    }
+async function toggleVoiceBriefing() {
+  const btn = document.getElementById("voiceBtn");
+  if (activeAudio && !activeAudio.paused) { activeAudio.pause(); activeAudio = null; btn.textContent = "🔊 Listen"; return; }
+  const bubbles = document.querySelectorAll("#chatThread .prose");
+  if (!bubbles.length) return;
+  const clone = bubbles[bubbles.length - 1].cloneNode(true);
+  clone.querySelectorAll("table, pre, code").forEach(el => el.remove());
+  const text = clone.innerText.replace(/\s+/g, " ").trim();
+  if (!text) return;
+  btn.textContent = "⏳ Loading...";
+  try {
+    const voice = document.getElementById("voiceModel").value;
+    const res = await fetch("/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice }) });
+    const url = URL.createObjectURL(await res.blob());
+    activeAudio = new Audio(url);
+    activeAudio.onended = () => { btn.textContent = "🔊 Listen"; URL.revokeObjectURL(url); activeAudio = null; };
+    btn.textContent = "⏹ Stop";
+    await activeAudio.play();
+  } catch { btn.textContent = "🔊 Listen"; }
+}
 
-    function openShareCard() {
-      if (!currentChart) return;
-      document.getElementById("shareCardModal")?.remove();
-      const c = document.createElement("canvas");
-      c.width = 960; c.height = 520;
-      const ctx = c.getContext("2d");
-      ctx.fillStyle = "#060B19"; ctx.fillRect(0, 0, 960, 520);
-      ctx.strokeStyle = "#D4AF37"; ctx.lineWidth = 3; ctx.strokeRect(18, 18, 924, 484);
-      ctx.fillStyle = "#EAB308"; ctx.font = "bold 24px sans-serif";
-      ctx.fillText("ASTROLYZE AI • PARASHARI ASTRO-INTELLIGENCE CARD", 44, 64);
-      const bd = currentChart.Birth_Details || currentChart.Birth || { date: document.getElementById("dob").value, city: document.getElementById("city").value };
-      ctx.fillStyle = "#F8FAFC"; ctx.font = "bold 22px sans-serif";
-      ctx.fillText(`${currentChart.Name} • ${bd.date} (${bd.city})`, 44, 108);
-      const av = currentChart.Avakahada || {};
-      ctx.fillStyle = "#22D3EE"; ctx.font = "18px sans-serif";
-      ctx.fillText(`D1 / D9 / D10 Lagnas: ${currentChart.Ascendant.sign} / ${currentChart.D9_Ascendant.sign} / ${currentChart.D10_Ascendant.sign}`, 44, 155);
-      ctx.fillText(`Janma Rashi: ${av.Janma_Rashi || "-"} • Nakshatra: ${currentChart.Moon_Nakshatra}`, 44, 190);
-      const md = (currentChart.Vimshottari_Mahadasha || []).find(m => m.is_current);
-      ctx.fillStyle = "#34D399";
-      ctx.fillText(`Active Mahadasha: ${md ? md.lord + " (" + md.start + " to " + md.end + ")" : "-"}`, 44, 230);
-      const yNames = (currentChart.Yogas || []).slice(0, 3).map(y => y.name).join(" • ") || "Classical Parashari Matrix";
-      ctx.fillStyle = "#FDE047";
-      ctx.fillText(`Key Yogas: ${yNames.slice(0, 72)}`, 44, 270);
-      ctx.fillStyle = "#94A3B8"; ctx.font = "14px sans-serif";
-      ctx.fillText("Swiss Ephemeris (Lahiri Sidereal) + NVIDIA Nemotron-3-Ultra-550B", 44, 468);
-      const url = c.toDataURL("image/png");
-      const fname = `${currentChart.Name.replace(/[^a-zA-Z0-9_-]/g, "_")}_Astrolyze_Card.png`;
-      const modal = document.createElement("div");
-      modal.id = "shareCardModal";
-      modal.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.82);display:flex;align-items:center;justify-content:center;padding:16px;";
-      modal.innerHTML = `<div style="background:#0f172a;border:1px solid #d97706;border-radius:16px;padding:20px;max-width:760px;width:100%;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><strong style="color:#fbbf24;font-size:14px;">Astro-Intelligence Share Card</strong><button onclick="document.getElementById('shareCardModal').remove()" style="color:#94a3b8;background:none;border:none;font-size:16px;cursor:pointer;">✕ Close</button></div><img src="${url}" style="width:100%;border-radius:10px;border:1px solid #1e293b;margin-bottom:14px;" /><div style="display:flex;justify-content:flex-end;"><a href="${url}" download="${fname}" style="background:#f59e0b;color:#020617;font-weight:600;padding:8px 16px;border-radius:8px;font-size:12px;text-decoration:none;">Download PNG</a></div></div>`;
-      document.body.appendChild(modal);
-    }
+function openShareCard() {
+  if (!currentChart) return;
+  const old = document.getElementById("shareCardModal");
+  if (old) old.remove();
+  const c = document.createElement("canvas");
+  c.width = 960; c.height = 520;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#060B19"; ctx.fillRect(0, 0, 960, 520);
+  ctx.strokeStyle = "#D4AF37"; ctx.lineWidth = 3; ctx.strokeRect(18, 18, 924, 484);
+  ctx.fillStyle = "#EAB308"; ctx.font = "bold 24px sans-serif";
+  ctx.fillText("ASTROLYZE AI • PARASHARI ASTRO-INTELLIGENCE CARD", 44, 64);
+  const bd = currentChart.Birth_Details || currentChart.Birth || { date: document.getElementById("dob").value, city: document.getElementById("city").value };
+  ctx.fillStyle = "#F8FAFC"; ctx.font = "bold 22px sans-serif";
+  ctx.fillText((currentChart.Name || "Profile") + " • " + (bd.date || "") + " (" + (bd.city || "") + ")", 44, 108);
+  const av = currentChart.Avakahada || {};
+  ctx.fillStyle = "#22D3EE"; ctx.font = "18px sans-serif";
+  ctx.fillText("D1 / D9 / D10 Lagnas: " + currentChart.Ascendant.sign + " / " + currentChart.D9_Ascendant.sign + " / " + currentChart.D10_Ascendant.sign, 44, 155);
+  ctx.fillText("Janma Rashi: " + (av.Janma_Rashi || "-") + " • Nakshatra: " + currentChart.Moon_Nakshatra, 44, 190);
+  const md = (currentChart.Vimshottari_Mahadasha || []).find(m => m.is_current);
+  ctx.fillStyle = "#34D399";
+  ctx.fillText("Active Mahadasha: " + (md ? md.lord + " (" + md.start + " to " + md.end + ")" : "-"), 44, 230);
+  const yNames = (currentChart.Yogas || []).slice(0, 3).map(y => y.name).join(" • ") || "Classical Parashari Matrix";
+  ctx.fillStyle = "#FDE047";
+  ctx.fillText("Key Yogas: " + yNames.slice(0, 72), 44, 270);
+  ctx.fillStyle = "#94A3B8"; ctx.font = "14px sans-serif";
+  ctx.fillText("Swiss Ephemeris (Lahiri Sidereal) + NVIDIA Nemotron-3-Ultra-550B", 44, 468);
+  const url = c.toDataURL("image/png");
+  const fname = (currentChart.Name || "Astrolyze").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Astrolyze_Card.png";
+  const modal = document.createElement("div");
+  modal.id = "shareCardModal";
+  modal.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.82);display:flex;align-items:center;justify-content:center;padding:16px;";
+  modal.innerHTML = '<div style="background:#0f172a;border:1px solid #d97706;border-radius:16px;padding:20px;max-width:760px;width:100%;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><strong style="color:#fbbf24;font-size:14px;">Astro-Intelligence Share Card</strong><button onclick="document.getElementById(\'shareCardModal\').remove()" style="color:#94a3b8;background:none;border:none;font-size:16px;cursor:pointer;">✕ Close</button></div><img src="' + url + '" style="width:100%;border-radius:10px;border:1px solid #1e293b;margin-bottom:14px;" /><div style="display:flex;justify-content:flex-end;"><a href="' + url + '" download="' + fname + '" style="background:#f59e0b;color:#020617;font-weight:600;padding:8px 16px;border-radius:8px;font-size:12px;text-decoration:none;">Download PNG</a></div></div>';
+  document.body.appendChild(modal);
+}
 
-    function exportReport() {
-      if (!currentChart) return;
-      const content = `# Astrolyze AI Report: ${currentChart.Name}\n\n` + document.getElementById("chatThread").innerText;
-      const url = URL.createObjectURL(new Blob([content], { type: "text/markdown" }));
-      const a = document.createElement("a"); a.href = url; a.download = `${currentChart.Name}_Astrolyze_Report.md`;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    }
+function exportReport() {
+  if (!currentChart) return;
+  const content = "# Astrolyze AI Report: " + currentChart.Name + "\n\n" + document.getElementById("chatThread").innerText;
+  const url = URL.createObjectURL(new Blob([content], { type: "text/markdown" }));
+  const a = document.createElement("a"); a.href = url; a.download = currentChart.Name + "_Astrolyze_Report.md";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
 
-    function saveProfile(p) {
-      const list = JSON.parse(localStorage.getItem("astrolyze_saved") || "[]").filter(x => x.name !== p.name);
-      list.unshift(p);
-      localStorage.setItem("astrolyze_saved", JSON.stringify(list.slice(0, 10)));
-      renderSaved();
-    }
-    function renderSaved() {
-      const list = JSON.parse(localStorage.getItem("astrolyze_saved") || "[]");
-      document.getElementById("savedList").innerHTML = list.map((p, i) => `<button onclick="loadSaved(${i})" class="w-full flex justify-between bg-slate-950 hover:bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-left"><span class="text-slate-200 font-medium">${p.name}</span><span class="text-slate-500">${p.birth_date}</span></button>`).join("");
-    }
-    function loadSaved(i) {
-      const p = JSON.parse(localStorage.getItem("astrolyze_saved") || "[]")[i]; if (!p) return;
-      document.getElementById("name").value = p.name; document.getElementById("dob").value = p.birth_date;
-      document.getElementById("tob").value = p.birth_time; document.getElementById("city").value = p.city;
-      generateChart();
-    }
-    renderSaved();
-  </script>
+function saveProfile(p) {
+  const list = JSON.parse(localStorage.getItem("astrolyze_saved") || "[]").filter(x => x.name !== p.name);
+  list.unshift(p);
+  localStorage.setItem("astrolyze_saved", JSON.stringify(list.slice(0, 10)));
+  renderSaved();
+}
+function renderSaved() {
+  const list = JSON.parse(localStorage.getItem("astrolyze_saved") || "[]");
+  document.getElementById("savedList").innerHTML = list.map((p, i) => '<button onclick="loadSaved(' + i + ')" class="w-full flex justify-between bg-slate-950 hover:bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-left"><span class="text-slate-200 font-medium">' + p.name + '</span><span class="text-slate-500">' + p.birth_date + '</span></button>').join("");
+}
+function loadSaved(i) {
+  const p = JSON.parse(localStorage.getItem("astrolyze_saved") || "[]")[i]; if (!p) return;
+  document.getElementById("name").value = p.name; document.getElementById("dob").value = p.birth_date;
+  document.getElementById("tob").value = p.birth_time; document.getElementById("city").value = p.city;
+  generateChart();
+}
+renderSaved();
+</script>
 </body>
 </html>
