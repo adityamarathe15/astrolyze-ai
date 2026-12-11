@@ -199,7 +199,7 @@ def analyze_stream(data: AnalyzeRequest):
     messages = [{"role": "system", "content": sys_msg}] + data.history + [{"role": "user", "content": data.question}]
     def event_stream():
         try:
-            comp = client.chat.completions.create(model="nvidia/nemotron-3-ultra-550b-a55b", messages=messages, temperature=0.5, top_p=0.95, max_tokens=4096, extra_body={"chat_template_kwargs": {"enable_thinking": True}}, stream=True)
+            comp = client.chat.completions.create(model="meta/llama-3.3-70b-instruct", messages=messages, temperature=0.5, top_p=0.95, max_tokens=4096, extra_body={"chat_template_kwargs": {"enable_thinking": True}}, stream=True)
             for chunk in comp:
                 if not chunk.choices: continue
                 d = chunk.choices[0].delta
@@ -240,7 +240,7 @@ def analyze_match_stream(data: MatchAnalyzeRequest):
     sys_msg = f"You are Astrolyze AI, a master Parashari Vedic Astrologer. Analyze this 36-point Ashtakoota Guna Milan report alongside both partners' D1, D9 Navamsa, 7th house, Venus/Jupiter, and Manglik status. Explain any Dosha cancellations clearly.\nREPORT: {json.dumps(data.guna_report)}\nPARTNER A: {json.dumps(data.chart_a)}\nPARTNER B: {json.dumps(data.chart_b)}"
     def event_stream():
         try:
-            comp = client.chat.completions.create(model="nvidia/nemotron-3-ultra-550b-a55b", messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": "Provide a structured, balanced compatibility and marriage synastry reading."}], temperature=0.5, top_p=0.95, max_tokens=4096, extra_body={"chat_template_kwargs": {"enable_thinking": True}}, stream=True)
+            comp = client.chat.completions.create(model="meta/llama-3.3-70b-instruct", messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": "Provide a structured, balanced compatibility and marriage synastry reading."}], temperature=0.5, top_p=0.95, max_tokens=4096, extra_body={"chat_template_kwargs": {"enable_thinking": True}}, stream=True)
             for chunk in comp:
                 if not chunk.choices: continue
                 d = chunk.choices[0].delta
@@ -301,7 +301,7 @@ def council_debate_stream(data: AnalyzeRequest):
     Cite exact placements from the JSON. Today is December 2026.\nKUNDLI: {json.dumps(data.chart)}"""
     def event_stream():
         try:
-            comp = client.chat.completions.create(model="nvidia/nemotron-3-ultra-550b-a55b", messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": data.question}], temperature=0.55, top_p=0.95, max_tokens=4096, extra_body={"chat_template_kwargs": {"enable_thinking": True}}, stream=True)
+            comp = client.chat.completions.create(model="meta/llama-3.3-70b-instruct", messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": data.question}], temperature=0.55, top_p=0.95, max_tokens=4096, extra_body={"chat_template_kwargs": {"enable_thinking": True}}, stream=True)
             for chunk in comp:
                 if not chunk.choices: continue
                 d = chunk.choices[0].delta
@@ -323,7 +323,7 @@ def ask_prashna_stream(data: PrashnaRequest):
     def event_stream():
         yield json.dumps({"type": "meta", "chart": p_chart}) + "\n"
         try:
-            comp = client.chat.completions.create(model="nvidia/nemotron-3-ultra-550b-a55b", messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": data.question}], temperature=0.45, top_p=0.95, max_tokens=3000, extra_body={"chat_template_kwargs": {"enable_thinking": True}}, stream=True)
+            comp = client.chat.completions.create(model="meta/llama-3.3-70b-instruct", messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": data.question}], temperature=0.45, top_p=0.95, max_tokens=3000, extra_body={"chat_template_kwargs": {"enable_thinking": True}}, stream=True)
             for chunk in comp:
                 if not chunk.choices: continue
                 d = chunk.choices[0].delta
