@@ -588,6 +588,11 @@ function loadSaved(i) {
   document.getElementById("tob").value = p.birth_time; document.getElementById("city").value = p.city;
   generateChart();
 }
+
+const computeBtn = document.getElementById("genBtn") || Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("Compute Kundli"));
+if (computeBtn) { computeBtn.removeAttribute("onclick"); computeBtn.onclick = generateChart; }
+const demoBtn = Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("Launch Default Chart"));
+if (demoBtn) { demoBtn.removeAttribute("onclick"); demoBtn.onclick = launchDemoChart; }
 renderSaved();
 </script>
 </body>
