@@ -195,7 +195,7 @@ def analyze_stream(data: AnalyzeRequest):
     client = OpenAI(base_url="https://integrate.api.nvidia.com/v1", api_key=api_key)
     today_str = datetime.now().strftime("%Y-%m-%d")
     slim_chart = {k: v for k, v in data.chart.items() if k not in ("Shodashvarga", "Lifetime_Sade_Sati")}
-    sys_msg = f"You are Astrolyze AI, a master Parashari, Jaimini & KP Vedic Astrologer. Analyze ONLY the verified Lahiri JSON below (D1/D9/D10, Ashtakavarga SAV/BAV bindus, Jaimini Karakas/AK/AL/UL, KP Sub-lords, Drishti/Graha Yuddha, Vimshottari & Yogini Dashas, Daily Tarabala, and Live Gochar Transits). Cite exact houses, signs, Nakshatras, bindus, and dates. Today is {today_str}.\nKUNDLI: {json.dumps(slim_chart)}"
+    sys_msg = f"You are Astrolyze AI, a master Parashari, Jaimini & KP Vedic Astrologer. Analyze ONLY the verified Lahiri JSON below (D1/D9/D10, Ashtakavarga SAV/BAV bindus, Jaimini Karakas/AK/AL/UL, KP Sub-lords, Drishti/Graha Yuddha, Vimshottari & Yogini Dashas, Daily Tarabala, and Live Gochar Transits). Use plain Markdown only without LaTeX dollar signs or math markup. Cite exact houses, signs, Nakshatras, bindus, and dates. Today is {today_str}.\nKUNDLI: {json.dumps(slim_chart)}"
     messages = [{"role": "system", "content": sys_msg}] + data.history + [{"role": "user", "content": data.question}]
     def event_stream():
         try:

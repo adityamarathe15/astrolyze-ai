@@ -444,6 +444,12 @@ function askVarshaAI() {
   quickAsk("Analyze my " + currentVarsha.target_year + " Tajika Solar Return: Varsha Lagna " + currentVarsha.Varsha_Lagna + ", Muntha in House " + currentVarsha.Muntha_House + " (" + currentVarsha.Muntha_Sign + "), Karma Saham " + currentVarsha.Karma_Saham + ".");
 }
 
+function cleanLatex(s) {
+  return s.replace(/\$\s*\\text\{([^}]+)\}\s*\$/g, "$1")
+          .replace(/\\text\{([^}]+)\}/g, "$1")
+          .replace(/\$([^$\n]{1,40})\$/g, "$1");
+}
+
 async function streamEndpoint(endpoint, bodyObj, label) {
   if (!currentChart) return;
   const askBtn = document.getElementById("askBtn");
@@ -489,11 +495,11 @@ async function streamEndpoint(endpoint, bodyObj, label) {
           const obj = JSON.parse(raw);
           if (obj.type === "error" || obj.error) throw new Error(obj.text || obj.error);
           if (obj.type === "reasoning") { rBox.textContent += (obj.text || ""); rBox.scrollTop = rBox.scrollHeight; }
-          if (obj.type === "content") { fullMd += (obj.text || ""); ansDiv.innerHTML = marked.parse(fullMd); thread.scrollTop = thread.scrollHeight; }
+          if (obj.type === "content") { fullMd += (obj.text || ""); ansDiv.innerHTML = marked.parse(cleanLatex(fullMd)); thread.scrollTop = thread.scrollHeight; }
           const delta = (obj.choices && obj.choices[0] && obj.choices[0].delta) ? obj.choices[0].delta : null;
           if (delta) {
             if (delta.reasoning_content) { rBox.textContent += delta.reasoning_content; rBox.scrollTop = rBox.scrollHeight; }
-            if (delta.content) { fullMd += delta.content; ansDiv.innerHTML = marked.parse(fullMd); thread.scrollTop = thread.scrollHeight; }
+            if (delta.content) { fullMd += delta.content; ansDiv.innerHTML = marked.parse(cleanLatex(fullMd)); thread.scrollTop = thread.scrollHeight; }
           }
         } catch (parseErr) {
           if (parseErr.message && !parseErr.message.includes("JSON")) throw parseErr;
