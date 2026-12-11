@@ -247,6 +247,7 @@
 
   <script>
 let currentChart = null;
+let activeAbort = null;
 let chartLayout = "north";
 let savBarChart = null, radarChart = null, currentVarsha = null, activeAudio = null;
 const SIGNS = ["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"];
@@ -464,7 +465,9 @@ async function streamEndpoint(endpoint, bodyObj, label) {
   let buffer = "";
 
   try {
-    const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj) });
+    if (activeAbort) activeAbort.abort();
+  activeAbort = new AbortController();
+  const res = await fetch(endpoint, { method: "POST", signal: activeAbort.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj) });
     if (!res.ok) {
       const errTxt = await res.text();
       throw new Error("HTTP " + res.status + ": " + errTxt);
@@ -499,7 +502,7 @@ async function streamEndpoint(endpoint, bodyObj, label) {
       ansDiv.innerHTML = '<span class="text-amber-300">No text returned from model. Expand Reasoning Trace above or check logs.</span>';
     }
   } catch (e) {
-    ansDiv.innerHTML = '<span class="text-rose-400">Stream error: ' + e.message + '</span>';
+    if (e.name === "AbortError") { ansDiv.innerHTML = '<span class="text-slate-500">Cancelled previous request.</span>'; } else { ansDiv.innerHTML = '<span class="text-rose-400">Stream error: ' + e.message + '</span>'; }
   }
   askBtn.disabled = false; askBtn.textContent = "Ask";
 }
